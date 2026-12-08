@@ -231,6 +231,84 @@
     }).join('');
   }
 
+  // Build reverse maps: styled character back to plain letter.
+  // Used by stripStyle and detectStyle.
+  var reverseMaps = {};
+  (function () {
+    var sn;
+    for (sn in styles) {
+      if (Object.prototype.hasOwnProperty.call(styles, sn)) {
+        var rev = {};
+        var map = styles[sn];
+        var k;
+        for (k in map) {
+          if (Object.prototype.hasOwnProperty.call(map, k)) {
+            rev[map[k]] = k;
+          }
+        }
+        reverseMaps[sn] = rev;
+      }
+    }
+  })();
+
+  // Combined reverse map. First style wins for a styled character.
+  var combinedReverse = {};
+  (function () {
+    var sn;
+    for (sn in reverseMaps) {
+      if (Object.prototype.hasOwnProperty.call(reverseMaps, sn)) {
+        var rm = reverseMaps[sn];
+        var ch;
+        for (ch in rm) {
+          if (Object.prototype.hasOwnProperty.call(rm, ch) && !combinedReverse[ch]) {
+            combinedReverse[ch] = rm[ch];
+          }
+        }
+      }
+    }
+    combinedReverse['⑩'] = '10';
+  })();
+
+  // Does the text contain styled Unicode letters?
+  // Checks the Mathematical Alphanumeric Symbols block and the related
+  // Letterlike, Enclosed Alphanumeric, superscript and modifier ranges.
+  function isStyled(text) {
+    return Array.from(text).some(function (ch) {
+      var cp = ch.codePointAt(0);
+      return (cp >= 0x1D400 && cp <= 0x1D7FF) ||
+        (cp >= 0x2100 && cp <= 0x214F) ||
+        (cp >= 0x2460 && cp <= 0x24FF) ||
+        (cp >= 0x2070 && cp <= 0x209F) ||
+        cp === 0x00B2 || cp === 0x00B3 || cp === 0x00B9 ||
+        (cp >= 0x1D2C && cp <= 0x1D6A);
+    });
+  }
+
+  // Which style names appear in the text? Returns an array of style names.
+  function detectStyle(text) {
+    var found = [];
+    var sn;
+    for (sn in reverseMaps) {
+      if (Object.prototype.hasOwnProperty.call(reverseMaps, sn)) {
+        var rm = reverseMaps[sn];
+        var hit = Array.from(text).some(function (ch) {
+          return rm[ch] !== undefined;
+        });
+        if (hit) {
+          found.push(sn);
+        }
+      }
+    }
+    return found;
+  }
+
+  // Convert styled Unicode letters back to plain letters and digits.
+  function stripStyle(text) {
+    return Array.from(text).map(function (ch) {
+      return combinedReverse[ch] || ch;
+    }).join('');
+  }
+
   // Public API.
   var fancyText = {
     styles: Object.keys(styles),
@@ -257,7 +335,10 @@
     underline: function (text) {
       return decorate(text, COMBINING.underline);
     },
-    zalgo: zalgo
+    zalgo: zalgo,
+    isStyled: isStyled,
+    detectStyle: detectStyle,
+    stripStyle: stripStyle
   };
 
   // Export for Node and the browser.
